@@ -64,5 +64,8 @@ addopts = [
     "no:warnings",
     "--strict"
 ]
-
+markers = [
+    "integration: marks tests that require running Docker services (deselect with '-m not integration')",
+    "rag: marks tests that require OPENAI_API_KEY and running RAG API",
+]
 
