@@ -31,6 +31,22 @@ x-airflow-common: &airflow-common
     postgres:
       condition: service_healthy
 
+x-spark-common: &spark-common
+  build:
+    context: .
+    dockerfile: docker/spark/Dockerfile
+  environment:
+    AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+    AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2g}
+    SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
+    SPARK_RPC_AUTHENTICATION_ENABLED: "no"
+    SPARK_RPC_ENCRYPTION_ENABLED: "no"
+    SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
+    SPARK_SSL_ENABLED: "no"
+  networks:
+    - nexlab-net
+
 services:
   # MinIO
   minio:
@@ -191,3 +207,27 @@ services:
         condition: service_healthy
     networks:
       - nexlab-net
+  
+  # Spark
+  spark-master:
+    <<: *spark-common
+    container_name: nexlab-spark-master
+    restart: unless-stopped
+    ports:
+      - "7077:7077"   # Spark master RPC (used by PySpark drivers)
+      - "8082:8082"   # Spark Master Web UI
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+
+  spark-worker:
+    <<: *spark-common
+    ports:
+      - "8083:8083"
+    depends_on:
+      spark-master:
+        condition: service_healthy
+    restart: unless-stopped
+
