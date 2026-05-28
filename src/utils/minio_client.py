@@ -27,15 +27,19 @@ def _get_client():
     )
 
 
-def upload_file(local_path: str, bucket: str, key: str) -> bool:
+def upload_file(local_path: str, bucket: str, key: str, metadata: dict[str, str] | None = None,) -> bool:
     """Upload a local file to MinIO. Returns True on success."""
     client = _get_client()
     try:
-        client.upload_file(local_path, bucket, key)
-        logger.info("file_uploaded", bucket=bucket, key=key)
+        extra_args = {}
+        if metadata:
+            extra_args["Metadata"] = metadata
+            
+        client.upload_file(local_path, bucket, key, ExtraArgs=extra_args,)
+        logger.info("file_uploaded", bucket=bucket, key=key, metadata=metadata,)
         return True
     except ClientError as e:
-        logger.error("upload_failed", bucket=bucket, key=key, error=str(e))
+        logger.error("upload_failed", bucket=bucket, key=key, metadata=metadata, error=str(e))
         return False
 
 
@@ -89,3 +93,18 @@ def ensure_bucket(bucket: str) -> None:
     except ClientError:
         client.create_bucket(Bucket=bucket)
         logger.info("bucket_created", bucket=bucket)
+
+# Need improvement
+def get_object_metadata(bucket: str, key: str) -> dict:
+    """
+    Return object metadata from MinIO/S3 using HEAD request only.
+    """
+    client = _get_client()
+    try:
+        response = client.head_object(
+            Bucket=bucket,
+            Key=key,
+        )
+        return response.get("Metadata", {})
+    except ClientError:
+        return {}
