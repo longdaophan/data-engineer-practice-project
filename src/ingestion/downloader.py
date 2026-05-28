@@ -16,14 +16,19 @@ import logging
 
 from src.utils.config import get_settings
 from src.utils.logger import get_logger
-from src.utils.minio_client import upload_file, sha256_of_file, get_object_metadata
+from src.utils.minio_client import upload_file, sha256_of_file, get_object_metadata, object_exists
 from src.ingestion.schema_validator import validate_parquet_schema
 from src.metadata.tracker import JobTracker
 from src.ingestion.quarantine import quarantine_file
 
 logger = get_logger(__name__)
 
+# TLC CDN base URLs
 TLC_BASE_URL = "https://d37ci6vzurychx.cloudfront.net/trip-data"
+TLC_ZONES_URL = "https://d37ci6vzurychx.cloudfront.net/misc/taxi_zone_lookup.csv"
+
+# Bronze key for the zones lookup file (stable reference — never partitioned)
+ZONES_BRONZE_KEY = "taxi_zones/taxi_zone_lookup.csv"
 
 
 def build_remote_url(year: int, month: int) -> str:
@@ -33,6 +38,56 @@ def build_remote_url(year: int, month: int) -> str:
 def build_bronze_key(year: int, month: int) -> str:
     return f"yellow_taxi/year={year}/month={month:02d}/yellow_tripdata_{year}-{month:02d}.parquet"
 
+def download_taxi_zones(force: bool = False) -> str:
+    """
+    Download taxi_zone_lookup.csv from TLC and upload to Bronze MinIO.
+
+    This is reference/dimension data — 264 rows, ~10KB, rarely changes.
+    Idempotent: skips download if the file already exists in Bronze,
+    unless force=True.
+
+    Args:
+        force: Re-download even if the file already exists in Bronze.
+
+    Returns:
+        The MinIO Bronze key of the uploaded file.
+
+    Raises:
+        httpx.HTTPError: if download fails after all retries.
+    """
+    settings = get_settings()
+
+    # ── Idempotency: skip if already uploaded ─────────────────────────────────
+    if not force and object_exists(settings.bronze_bucket, ZONES_BRONZE_KEY):
+        logger.info(
+            "zones_skipped_already_in_bronze",
+            key=ZONES_BRONZE_KEY,
+            hint="Pass force=True to re-download",
+        )
+        return ZONES_BRONZE_KEY
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        local_path = os.path.join(tmpdir, "taxi_zone_lookup.csv")
+        _download_with_retry(TLC_ZONES_URL, local_path)
+
+        size_bytes = Path(local_path).stat().st_size
+        if size_bytes == 0:
+            raise ValueError(f"Downloaded taxi_zone_lookup.csv is empty: {TLC_ZONES_URL}")
+
+        checksum = sha256_of_file(local_path)
+        logger.info(
+            "zones_download_complete",
+            size_bytes=size_bytes,
+            sha256=checksum[:16] + "...",
+            key=ZONES_BRONZE_KEY,
+        )
+
+        success = upload_file(local_path, settings.bronze_bucket, ZONES_BRONZE_KEY)
+        if not success:
+            raise RuntimeError(f"Failed to upload taxi_zone_lookup.csv to Bronze MinIO")
+
+    logger.info("zones_ingested_to_bronze", key=ZONES_BRONZE_KEY, size_bytes=size_bytes)
+    return ZONES_BRONZE_KEY
 
 @retry(
     stop=stop_after_attempt(3),

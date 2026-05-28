@@ -11,6 +11,7 @@ Usage:
 from src.utils.minio_client import ensure_bucket
 from src.utils.config import get_settings
 from src.metadata.models import init_db
+from src.ingestion.downloader import download_taxi_zones
 from src.utils.logger import get_logger
 
 logger = get_logger(__name__)
@@ -29,6 +30,12 @@ def main():
         ensure_bucket(bucket)
 
     init_db()
+       
+    # Download taxi zones lookup (reference data — needed before first pipeline run)
+    print("\n📥 Downloading taxi_zone_lookup.csv to Bronze...")
+    key = download_taxi_zones(force=False)
+    print(f"   ✅ s3://bronze/{key}")
+    
     logger.info("bootstrap_complete", message="All buckets created, DB tables initialised")
     print("\n✅ Bootstrap complete:")
     for b in buckets:
