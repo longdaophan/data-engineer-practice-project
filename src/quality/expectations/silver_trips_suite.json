@@ -1,0 +1,64 @@
+{
+    "suite_name": "silver_trips_suite",
+    "description": "Data quality checks applied after Bronze → Silver transformation",
+    "expectations": [
+      {
+        "type": "not_null",
+        "column": "trip_id",
+        "critical": true,
+        "description": "Every trip must have a surrogate key"
+      },
+      {
+        "type": "not_null",
+        "column": "tpep_pickup_datetime",
+        "critical": true,
+        "description": "Pickup timestamp is required for all downstream time-series analysis"
+      },
+      {
+        "type": "not_null",
+        "column": "tpep_dropoff_datetime",
+        "critical": true,
+        "description": "Dropoff timestamp required for duration calculation"
+      },
+      {
+        "type": "unique",
+        "column": "trip_id",
+        "critical": true,
+        "description": "trip_id must be unique — duplicate trips corrupt aggregations"
+      },
+      {
+        "type": "between",
+        "column": "fare_amount",
+        "kwargs": { "min_value": 2.5, "max_value": 500.0 },
+        "critical": false,
+        "description": "NYC taxi minimum flag-fall is $2.50; $500 catches meter malfunctions"
+      },
+      {
+        "type": "between",
+        "column": "trip_distance",
+        "kwargs": { "min_value": 0.1, "max_value": 200.0 },
+        "critical": false,
+        "description": "Trips under 0.1 miles or over 200 miles are data errors"
+      },
+      {
+        "type": "in_set",
+        "column": "payment_type",
+        "kwargs": { "value_set": [1, 2, 3, 4, 5, 6] },
+        "critical": false,
+        "description": "TLC defines exactly 6 valid payment types"
+      },
+      {
+        "type": "temporal_order",
+        "kwargs": { "start_col": "tpep_pickup_datetime", "end_col": "tpep_dropoff_datetime" },
+        "critical": true,
+        "description": "Dropoff must be after pickup — violations indicate meter/GPS errors"
+      },
+      {
+        "type": "row_count_gte",
+        "kwargs": { "min_count": 100000 },
+        "critical": true,
+        "description": "A full month of NYC yellow taxi data should have at least 100k trips"
+      }
+    ]
+  }
+  

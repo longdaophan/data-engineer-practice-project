@@ -1,0 +1,48 @@
+# Secret
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+dist/
+build/
+.venv/
+venv/
+env/
+.python-version
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+*.xml
+
+# Spark
+derby.log
+metastore_db/
+spark-warehouse/
+
+# Docker
+.docker
+
+# Local Data
+*.parquet
+*.csv
+/data/
+/tmp/
+
+# ChromaDB
+chroma/
+
+# IDE
+.vscode
+.swp
+
+# OS
+Thumbs.db
+
+# Airflow
+logs/
+airflow.db
+airflow-webserver.pid

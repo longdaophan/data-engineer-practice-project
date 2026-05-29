@@ -1,0 +1,89 @@
+# ====================== Sensitive & Secrets ======================
+.env
+.env.*
+!.env.example
+!.env.dev
+*.key
+*.pem
+credentials.json
+
+# ====================== Version Control ======================
+.git
+.gitignore
+.gitattributes
+
+# ====================== Python ======================
+__pycache__/
+*.pyc
+*.pyo
+*.pyd
+*.egg-info/
+dist/
+build/
+*.egg
+.venv/
+venv/
+env/
+ENV/
+
+# ====================== Testing & Coverage ======================
+.pytest_cache/
+.coverage
+htmlcov/
+coverage.xml
+junit.xml
+*.xml
+
+# ====================== IDE & Editor ======================
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# ====================== OS & Temp Files ======================
+.DS_Store
+Thumbs.db
+*.tmp
+*.temp
+
+# ====================== Logs & Data ======================
+*.log
+logs/
+airflow.db
+airflow-webserver.pid
+/data/
+tmp/
+temp/
+
+# ====================== Local Data Files ======================
+*.parquet
+*.csv
+*.xlsx
+*.db
+
+# ====================== Docker & Compose ======================
+.dockerignore
+Dockerfile*
+docker-compose*.yml
+.docker/
+
+# ====================== ML / Vector DB ======================
+chroma/
+chroma_data/
+**/.chroma/
+
+# ====================== Spark / Big Data ======================
+derby.log
+metastore_db/
+spark-warehouse/
+
+# ====================== Node.js (nếu có) ======================
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# ====================== Misc ======================
+**/__pycache__/
+**/.DS_Store
