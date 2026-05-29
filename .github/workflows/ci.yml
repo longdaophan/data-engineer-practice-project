@@ -93,7 +93,7 @@ jobs:
             pytest==8.2.1 pytest-mock==3.14.0
 
       - name: Run unit tests
-        run: pytest tests/unit/ -v -m "not integration and not rag" --tb=short
+        run: pytest tests/unit/ -v -m "not rag" --tb=short
 
       - name: Upload test results
         if: always()

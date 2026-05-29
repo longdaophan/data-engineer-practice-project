@@ -13,13 +13,16 @@ from src.processing.transformations.cleansing import (
 
 @pytest.fixture(scope="module")
 def spark():
-    return (
+    spark= (
         SparkSession.builder
         .master("local[1]")
         .appName("test_cleansing")
         .config("spark.sql.shuffle.partitions", "1")
         .getOrCreate()
     )
+    spark.sparkContext.setLogLevel("WARN")
+    yield spark
+    spark.stop()
 
 
 def _make_valid_row():

@@ -7,11 +7,14 @@ from src.processing.transformations.aggregations import build_daily_zone_summary
 
 @pytest.fixture(scope="module")
 def spark():
-    return (
+    spark = (
         SparkSession.builder.master("local[1]").appName("test_agg")
         .config("spark.sql.shuffle.partitions", "1")
         .getOrCreate()
     )
+    spark.sparkContext.setLogLevel("WARN")
+    yield spark
+    spark.stop()
 
 
 def test_daily_zone_summary_groups_correctly(spark):

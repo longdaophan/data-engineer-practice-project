@@ -1,23 +1,26 @@
-# Network
-networks:
-  nexlab-net:
-    driver: bridge
+# ─────────────────────────────────────────────────────────────────────────────
+# Nexlab Data Platform — Full Stack Docker Compose
+# Author: Phan Long Dao
+#
+# All source code is baked into images at build time (no src/ volume mounts).
+# To pick up code changes: `make rebuild` then `make up`.
+#
+# Ports:
+#   9000  MinIO S3 API          9001  MinIO Console
+#   5432  PostgreSQL
+#   8080  Airflow UI
+#   7077  Spark Master RPC      8082  Spark Master UI
+#   8083  Spark Worker UI
+#   8501  Streamlit Dashboard
+#   8000  FastAPI RAG API
+# ─────────────────────────────────────────────────────────────────────────────
 
-# Volumes
-volumes:
-  minio_data:
-    driver: local
-  postgres_data:
-    driver: local
-  airflow_logs:
-    driver: local
-  chroma_data:
-    driver: local
-
+# ── Shared anchors ─────────────────────────────────────────────────────────────
 x-airflow-common: &airflow-common
   build:
     context: .
     dockerfile: docker/airflow/Dockerfile
+  env_file: .env
   environment:
     AIRFLOW__CORE__EXECUTOR: LocalExecutor
     AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}
@@ -30,33 +33,41 @@ x-airflow-common: &airflow-common
   depends_on:
     postgres:
       condition: service_healthy
+  networks:
+    - nexlab-net
 
 x-spark-common: &spark-common
   build:
     context: .
     dockerfile: docker/spark/Dockerfile
+  env_file: .env
   environment:
+    # S3A credentials forwarded so Spark jobs can reach MinIO
     AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
     AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+    # Worker resource limits (override in .env if needed)
     SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2g}
     SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
+    # Disable auth/encryption for local dev cluster
     SPARK_RPC_AUTHENTICATION_ENABLED: "no"
     SPARK_RPC_ENCRYPTION_ENABLED: "no"
     SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
     SPARK_SSL_ENABLED: "no"
+    PYTHONPATH: /app
   networks:
     - nexlab-net
 
 services:
-  # MinIO
+
+  # ── MinIO ────────────────────────────────────────────────────────────────────
   minio:
     image: minio/minio:RELEASE.2024-01-16T16-07-38Z
     container_name: nexlab-minio
     restart: unless-stopped
     command: server /data --console-address ":9001"
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # MinIO Console UI
+      - "9000:9000"
+      - "9001:9001"
     environment:
       MINIO_ROOT_USER: ${MINIO_ROOT_USER}
       MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD}
@@ -72,7 +83,7 @@ services:
       - nexlab-net
 
   minio-init:
-    image: minio/mc::RELEASE.2025-04-09T15-19-26Z
+    image: minio/mc:RELEASE.2025-04-09T15-19-26Z
     container_name: nexlab-minio-init
     restart: "no"
     depends_on:
@@ -89,8 +100,8 @@ services:
       "
     networks:
       - nexlab-net
-  
-  # Postgres
+
+  # ── PostgreSQL ────────────────────────────────────────────────────────────────
   postgres:
     image: postgres:15-alpine
     container_name: nexlab-postgres
@@ -104,15 +115,15 @@ services:
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U $${POSTGRES_USER} -d $${POSTGRES_DB}"]
       interval: 5s
       timeout: 3s
       retries: 10
       start_period: 15s
     networks:
       - nexlab-net
-  
-  # Airflow
+
+  # ── Airflow ───────────────────────────────────────────────────────────────────
   airflow-init:
     <<: *airflow-common
     container_name: nexlab-airflow-init
@@ -142,11 +153,10 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
+      start_period: 30s
     depends_on:
       airflow-init:
         condition: service_completed_successfully
-    networks:
-      - nexlab-net
 
   airflow-sched:
     <<: *airflow-common
@@ -158,76 +168,118 @@ services:
       interval: 30s
       timeout: 10s
       retries: 5
-    restart: unless-stopped
     depends_on:
       airflow-init:
         condition: service_completed_successfully
-    networks:
-      - nexlab-net
 
-  # Streamlit
-  streamlit:
-    build:
-      context: .
-      dockerfile: docker/streamlit/Dockerfile
-    container_name: nexlab-streamlit
-    restart: unless-stopped
-    environment:
-      PYTHONPATH: /app
-    ports:
-      - "8501:8501"
-    volumes:
-      - chroma_data:/app/chroma
-    depends_on:
-      postgres:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-    networks:
-      - nexlab-net
-
-  # FastAPI RAG API
-  fastapi:
-    build:
-      context: .
-      dockerfile: docker/streamlit/Dockerfile   # Same image, different CMD
-    container_name: nexlab-fastapi
-    restart: unless-stopped
-    environment:
-      PYTHONPATH: /app
-    command: uvicorn src.serving.rag_api.main:app --host 0.0.0.0 --port 8000 --reload
-    ports:
-      - "8000:8000"
-    volumes:
-      - chroma_data:/app/chroma
-    depends_on:
-      postgres:
-        condition: service_healthy
-      minio:
-        condition: service_healthy
-    networks:
-      - nexlab-net
-  
-  # Spark
+  # ── Spark Cluster ─────────────────────────────────────────────────────────────
   spark-master:
     <<: *spark-common
     container_name: nexlab-spark-master
     restart: unless-stopped
+    environment:
+      # Inherit x-spark-common env, then add master-specific vars
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2g}
+      SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
+      SPARK_RPC_AUTHENTICATION_ENABLED: "no"
+      SPARK_RPC_ENCRYPTION_ENABLED: "no"
+      SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
+      SPARK_SSL_ENABLED: "no"
+      PYTHONPATH: /app
+      SPARK_MODE: master                      # ← bitnami: start as master
+      SPARK_MASTER_WEBUI_PORT: "8082"
     ports:
-      - "7077:7077"   # Spark master RPC (used by PySpark drivers)
+      - "7077:7077"   # Spark master RPC — PySpark drivers connect here
       - "8082:8082"   # Spark Master Web UI
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8082"]
       interval: 15s
       timeout: 5s
       retries: 5
+      start_period: 20s
 
   spark-worker:
     <<: *spark-common
+    container_name: nexlab-spark-worker
+    restart: unless-stopped
+    environment:
+      AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
+      AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
+      SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2g}
+      SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
+      SPARK_RPC_AUTHENTICATION_ENABLED: "no"
+      SPARK_RPC_ENCRYPTION_ENABLED: "no"
+      SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
+      SPARK_SSL_ENABLED: "no"
+      PYTHONPATH: /app
+      SPARK_MODE: worker                      # ← bitnami: start as worker
+      SPARK_MASTER_URL: spark://spark-master:7077   # ← register with master
+      SPARK_WORKER_WEBUI_PORT: "8083"
     ports:
-      - "8083:8083"
+      - "8083:8083"   # Spark Worker Web UI
     depends_on:
       spark-master:
         condition: service_healthy
-    restart: unless-stopped
 
+  # ── Streamlit Dashboard ───────────────────────────────────────────────────────
+  streamlit:
+    build:
+      context: .
+      dockerfile: docker/streamlit/Dockerfile
+    container_name: nexlab-streamlit
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      PYTHONPATH: /app
+    ports:
+      - "8501:8501"
+    volumes:
+      - chroma_data:/app/chroma    # ChromaDB index persisted across restarts
+    depends_on:
+      postgres:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - nexlab-net
+
+  # # ── FastAPI RAG API ───────────────────────────────────────────────────────────
+  # fastapi:
+  #   build:
+  #     context: .
+  #     dockerfile: docker/streamlit/Dockerfile   # Same image, CMD overridden below
+  #   container_name: nexlab-fastapi
+  #   restart: unless-stopped
+  #   env_file: .env
+  #   environment:
+  #     PYTHONPATH: /app
+  #   command: uvicorn src.serving.rag_api.main:app --host 0.0.0.0 --port 8000
+  #   ports:
+  #     - "8000:8000"
+  #   volumes:
+  #     - chroma_data:/app/chroma
+  #   depends_on:
+  #     postgres:
+  #       condition: service_healthy
+  #     minio:
+  #       condition: service_healthy
+  #   networks:
+  #     - nexlab-net
+
+# ── Volumes ────────────────────────────────────────────────────────────────────
+volumes:
+  minio_data:
+    driver: local
+  postgres_data:
+    driver: local
+  airflow_logs:
+    driver: local
+  chroma_data:
+    driver: local
+
+# ── Network ────────────────────────────────────────────────────────────────────
+networks:
+  nexlab-net:
+    driver: bridge
