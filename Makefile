@@ -44,7 +44,7 @@ format:  ## Auto-fix lint issues and format code
 
 # ── Tests ─────────────────────────────────────────────────────────────────────
 test-unit:  ## Run unit tests only (no Docker required)
-	pytest tests/unit/ -v -m "not integration and not rag"
+	pytest tests/unit/ -v -m "not rag"
 
 test-int:  ## Run integration tests (uses local tmp_path — no Docker required)
 	pytest tests/integration/ -v -m integration
@@ -52,15 +52,8 @@ test-int:  ## Run integration tests (uses local tmp_path — no Docker required)
 test:  ## Run all non-integration tests (unit + schema)
 	pytest tests/unit/ -v
 
-# ── Bootstrap ─────────────────────────────────────────────────────────────────
-bootstrap:  ## Create MinIO buckets + init metadata DB tables + seed data dictionary
-	$(COMPOSE) run --rm streamlit python scripts/bootstrap_minio.py
-	$(COMPOSE) run --rm streamlit python scripts/seed_data_dictionary.py
-
 # ── Pipeline ──────────────────────────────────────────────────────────────────
 demo-data:  ## Download Jan 2023 and run pipeline (quick demo — ~10 min)
-	@echo "📥 Downloading yellow_tripdata_2023-01.parquet..."
-	$(COMPOSE) run --rm streamlit python scripts/download_sample.py --year 2023 --month 1
 	@echo "⚙️  Triggering Airflow DAG for 2023-01..."
 	$(COMPOSE) exec airflow-web airflow dags trigger nyc_taxi_pipeline \
 		--exec-date 2023-01-01T00:00:00+00:00 || true

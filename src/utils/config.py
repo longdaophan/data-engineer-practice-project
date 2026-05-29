@@ -3,7 +3,7 @@ Central configuration — loaded from environment variables via Pydantic Setting
 Never import raw os.environ anywhere else; always use `get_settings()`.
 """
 from functools import lru_cache
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -36,10 +36,12 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
     environment: str = "local"
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
-        case_sensitive = False
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+        case_sensitive=False,
+        extra="ignore"
+    )
 
     @property
     def postgres_dsn(self) -> str:

@@ -8,7 +8,7 @@
 #     in docker-compose (uvicorn instead of streamlit).
 #   - PYTHONPATH=/app so both services resolve `from src.xxx import yyy`.
 # ─────────────────────────────────────────────────────────────────────────────
-FROM python:3.11-slim
+FROM python:3.11-slim-bookworm 
 
 # ── System deps ───────────────────────────────────────────────────────────────
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -23,8 +23,8 @@ WORKDIR /app
 # ── Python deps ───────────────────────────────────────────────────────────────
 # Copy requirements first for Docker layer caching:
 # if requirements.txt doesn't change, this layer is reused on rebuild.
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
+COPY requirements/streamlit.txt /tmp/requirements.txt
+RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 # ── Project source — baked in, no runtime volume mount ───────────────────────
 COPY src/    /app/src/

@@ -18,13 +18,13 @@ st.title("🔍 Pipeline Observability")
 engine = get_engine()
 
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=10)
 def load_pipeline_runs() -> pd.DataFrame:
     with engine.connect() as conn:
         return pd.read_sql("SELECT * FROM pipeline_runs ORDER BY started_at DESC LIMIT 50", conn)
 
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=10)
 def load_job_metrics() -> pd.DataFrame:
     with engine.connect() as conn:
         return pd.read_sql("""
@@ -35,7 +35,7 @@ def load_job_metrics() -> pd.DataFrame:
         """, conn)
 
 
-@st.cache_data(ttl=60)
+@st.cache_data(ttl=10)
 def load_dq_results() -> pd.DataFrame:
     with engine.connect() as conn:
         return pd.read_sql("""

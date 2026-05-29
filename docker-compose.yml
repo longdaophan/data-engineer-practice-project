@@ -1,21 +1,3 @@
-# ─────────────────────────────────────────────────────────────────────────────
-# Nexlab Data Platform — Full Stack Docker Compose
-# Author: Phan Long Dao
-#
-# All source code is baked into images at build time (no src/ volume mounts).
-# To pick up code changes: `make rebuild` then `make up`.
-#
-# Ports:
-#   9000  MinIO S3 API          9001  MinIO Console
-#   5432  PostgreSQL
-#   8080  Airflow UI
-#   7077  Spark Master RPC      8082  Spark Master UI
-#   8083  Spark Worker UI
-#   8501  Streamlit Dashboard
-#   8000  FastAPI RAG API
-# ─────────────────────────────────────────────────────────────────────────────
-
-# ── Shared anchors ─────────────────────────────────────────────────────────────
 x-airflow-common: &airflow-common
   build:
     context: .
@@ -42,24 +24,17 @@ x-spark-common: &spark-common
     dockerfile: docker/spark/Dockerfile
   env_file: .env
   environment:
-    # S3A credentials forwarded so Spark jobs can reach MinIO
     AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
     AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
-    # Worker resource limits (override in .env if needed)
     SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2g}
     SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
-    # Disable auth/encryption for local dev cluster
-    SPARK_RPC_AUTHENTICATION_ENABLED: "no"
-    SPARK_RPC_ENCRYPTION_ENABLED: "no"
-    SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
-    SPARK_SSL_ENABLED: "no"
+    SPARK_NO_DAEMONIZE: "true"
     PYTHONPATH: /app
   networks:
     - nexlab-net
 
 services:
 
-  # ── MinIO ────────────────────────────────────────────────────────────────────
   minio:
     image: minio/minio:RELEASE.2024-01-16T16-07-38Z
     container_name: nexlab-minio
@@ -79,11 +54,18 @@ services:
       timeout: 5s
       retries: 5
       start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 384m
+          cpus: "0.5"
+        reservations:
+          memory: 128m
     networks:
       - nexlab-net
 
   minio-init:
-    image: minio/mc:RELEASE.2025-04-09T15-19-26Z
+    image: minio/mc@sha256:a7fe349ef4bd8521fb8497f55c6042871b2ae640607cf99d9bede5e9bdf11727
     container_name: nexlab-minio-init
     restart: "no"
     depends_on:
@@ -101,7 +83,6 @@ services:
     networks:
       - nexlab-net
 
-  # ── PostgreSQL ────────────────────────────────────────────────────────────────
   postgres:
     image: postgres:15-alpine
     container_name: nexlab-postgres
@@ -120,10 +101,16 @@ services:
       timeout: 3s
       retries: 10
       start_period: 15s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
+        reservations:
+          memory: 256m
     networks:
       - nexlab-net
 
-  # ── Airflow ───────────────────────────────────────────────────────────────────
   airflow-init:
     <<: *airflow-common
     container_name: nexlab-airflow-init
@@ -157,6 +144,13 @@ services:
     depends_on:
       airflow-init:
         condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+          cpus: "1.0"
+        reservations:
+          memory: 512m
 
   airflow-sched:
     <<: *airflow-common
@@ -171,59 +165,70 @@ services:
     depends_on:
       airflow-init:
         condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "0.5"
+        reservations:
+          memory: 256m
 
-  # ── Spark Cluster ─────────────────────────────────────────────────────────────
   spark-master:
     <<: *spark-common
     container_name: nexlab-spark-master
     restart: unless-stopped
+    entrypoint: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.master.Master"]
     environment:
-      # Inherit x-spark-common env, then add master-specific vars
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2g}
       SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
-      SPARK_RPC_AUTHENTICATION_ENABLED: "no"
-      SPARK_RPC_ENCRYPTION_ENABLED: "no"
-      SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
-      SPARK_SSL_ENABLED: "no"
+      SPARK_NO_DAEMONIZE: "true"
       PYTHONPATH: /app
-      SPARK_MODE: master                      # ← bitnami: start as master
       SPARK_MASTER_WEBUI_PORT: "8082"
     ports:
-      - "7077:7077"   # Spark master RPC — PySpark drivers connect here
-      - "8082:8082"   # Spark Master Web UI
+      - "7077:7077"
+      - "8082:8082"
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8082"]
       interval: 15s
       timeout: 5s
       retries: 5
       start_period: 20s
+    deploy:
+      resources:
+        limits:
+          memory: 512m
+          cpus: "1.0"
+        reservations:
+          memory: 256m
 
   spark-worker:
     <<: *spark-common
     container_name: nexlab-spark-worker
     restart: unless-stopped
+    entrypoint: ["/opt/spark/bin/spark-class", "org.apache.spark.deploy.worker.Worker", "spark://spark-master:7077"]
     environment:
       AWS_ACCESS_KEY_ID: ${AWS_ACCESS_KEY_ID}
       AWS_SECRET_ACCESS_KEY: ${AWS_SECRET_ACCESS_KEY}
       SPARK_WORKER_MEMORY: ${SPARK_WORKER_MEMORY:-2g}
       SPARK_WORKER_CORES: ${SPARK_WORKER_CORES:-2}
-      SPARK_RPC_AUTHENTICATION_ENABLED: "no"
-      SPARK_RPC_ENCRYPTION_ENABLED: "no"
-      SPARK_LOCAL_STORAGE_ENCRYPTION_ENABLED: "no"
-      SPARK_SSL_ENABLED: "no"
+      SPARK_NO_DAEMONIZE: "true"
       PYTHONPATH: /app
-      SPARK_MODE: worker                      # ← bitnami: start as worker
-      SPARK_MASTER_URL: spark://spark-master:7077   # ← register with master
       SPARK_WORKER_WEBUI_PORT: "8083"
     ports:
-      - "8083:8083"   # Spark Worker Web UI
+      - "8083:8083"
     depends_on:
       spark-master:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 2g
+          cpus: "2.0"
+        reservations:
+          memory: 1g
 
-  # ── Streamlit Dashboard ───────────────────────────────────────────────────────
   streamlit:
     build:
       context: .
@@ -236,39 +241,22 @@ services:
     ports:
       - "8501:8501"
     volumes:
-      - chroma_data:/app/chroma    # ChromaDB index persisted across restarts
+      - chroma_data:/app/chroma
     depends_on:
       postgres:
         condition: service_healthy
       minio:
         condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          memory: 768m
+          cpus: "1.0"
+        reservations:
+          memory: 512m
     networks:
       - nexlab-net
 
-  # # ── FastAPI RAG API ───────────────────────────────────────────────────────────
-  # fastapi:
-  #   build:
-  #     context: .
-  #     dockerfile: docker/streamlit/Dockerfile   # Same image, CMD overridden below
-  #   container_name: nexlab-fastapi
-  #   restart: unless-stopped
-  #   env_file: .env
-  #   environment:
-  #     PYTHONPATH: /app
-  #   command: uvicorn src.serving.rag_api.main:app --host 0.0.0.0 --port 8000
-  #   ports:
-  #     - "8000:8000"
-  #   volumes:
-  #     - chroma_data:/app/chroma
-  #   depends_on:
-  #     postgres:
-  #       condition: service_healthy
-  #     minio:
-  #       condition: service_healthy
-  #   networks:
-  #     - nexlab-net
-
-# ── Volumes ────────────────────────────────────────────────────────────────────
 volumes:
   minio_data:
     driver: local
@@ -279,7 +267,6 @@ volumes:
   chroma_data:
     driver: local
 
-# ── Network ────────────────────────────────────────────────────────────────────
 networks:
   nexlab-net:
     driver: bridge

@@ -18,7 +18,7 @@ def _get_spark():
     return get_spark(app_name="streamlit-dashboard")
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=10)
 def load_daily_summary() -> pd.DataFrame:
     """Load mart_daily_zone_summary as Pandas (small mart, safe to collect)."""
     settings = get_settings()
@@ -29,7 +29,7 @@ def load_daily_summary() -> pd.DataFrame:
     return df.toPandas()
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=10)
 def load_trips_by_borough(borough: str) -> pd.DataFrame:
     """
     Load trips filtered by borough — this query runs on Spark (distributed engine).
@@ -50,7 +50,7 @@ def load_trips_by_borough(borough: str) -> pd.DataFrame:
     return df.toPandas()
 
 
-@st.cache_data(ttl=3600)
+@st.cache_data(ttl=10)
 def load_zone_revenue() -> pd.DataFrame:
     """Top zones by revenue — aggregated from fact_trips via Spark."""
     settings = get_settings()

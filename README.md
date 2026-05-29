@@ -1,13 +1,13 @@
 # Nexlab Data Platform — NYC TLC Yellow Taxi
 
-**Candidate:** Phan Long Dao | **Track:** A (Streamlit Dashboard) + B (RAG API)
+**Candidate:** Phan Long Dao | **Track:** A (Streamlit Dashboard)
 
 End-to-end data platform processing NYC Yellow Taxi trip records (2023–2025).
 Answers 3 business questions and provides a natural language Q&A interface.
 
 ---
 
-## Quickstart (5 steps)
+## Quickstart (4 steps)
 
 ### Prerequisites
 - Docker Desktop ≥ 4.25 (8GB RAM allocated)
@@ -36,21 +36,15 @@ make up
 | Airflow UI | http://localhost:8080 | admin / admin |
 | Streamlit Dashboard | http://localhost:8501 | — |
 
-### Step 3 — Bootstrap (create buckets + seed metadata)
-```bash
-make bootstrap
-```
 
-### Step 4 — Load Demo Data
+### Step 3 — Load Demo Data
 ```bash
-make demo-data   # Downloads Jan 2023 (~45MB) + triggers pipeline
+make demo-data   # Downloads Jan 2023 (~45MB) + tsriggers pipeline
 # Pipeline takes ~10 minutes — monitor at http://localhost:8080
 ```
 
-### Step 5 — Explore
+### Step 4 — Explore
 - **Dashboard:** http://localhost:8501 → Business Insights, Observability, Metadata Catalog
-- **RAG API:** `curl -X POST http://localhost:8000/ask -H "Content-Type: application/json" -d '{"question": "Which borough had the most trips?"}'`
-
 ---
 
 ## Architecture
@@ -116,8 +110,6 @@ scripts/            # Bootstrap, seed, download, vacuum utilities
 | Data Quality | Great Expectations 0.18 |
 | Metadata DB | PostgreSQL 15 |
 | Dashboard | Streamlit + Plotly |
-| RAG API | FastAPI + LangChain + ChromaDB |
-| LLM | Anthropic Claude |
 | CI | GitHub Actions |
 | Linting | Ruff + Black |
 

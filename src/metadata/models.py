@@ -7,12 +7,11 @@ from sqlalchemy import (
     Boolean, Column, DateTime, Float, Integer, JSON, String, Text,
     ForeignKey, create_engine,
 )
-from sqlalchemy.orm import DeclarativeBase, relationship
+from sqlalchemy.orm import declarative_base, relationship
 from src.utils.config import get_settings
 
 
-class Base(DeclarativeBase):
-    pass
+Base = declarative_base()
 
 
 class PipelineRun(Base):

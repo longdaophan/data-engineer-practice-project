@@ -28,7 +28,7 @@ def test_quarantine_file_uploads_and_logs(tmp_path):
 
     assert "2023-01" in key
     mock_upload.assert_called_once()
-    assert mock_sess_instance.commit.assert_called_once()
+    mock_sess_instance.commit.assert_called_once()
 
 
 def test_quarantine_key_format():

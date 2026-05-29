@@ -72,10 +72,35 @@ def test_negative_fare_is_rejected(spark):
 def test_null_pickup_datetime_is_rejected(spark):
     """Rows with null tpep_pickup_datetime must be rejected."""
     row = {**_make_valid_row(), "tpep_pickup_datetime": None}
-    df = spark.createDataFrame([row])
+
+    schema = StructType([
+        StructField("VendorID", IntegerType(), True),
+        StructField("tpep_pickup_datetime", TimestampType(), True),
+        StructField("tpep_dropoff_datetime", TimestampType(), True),
+        StructField("passenger_count", IntegerType(), True),
+        StructField("trip_distance", DoubleType(), True),
+        StructField("PULocationID", IntegerType(), True),
+        StructField("DOLocationID", IntegerType(), True),
+        StructField("payment_type", IntegerType(), True),
+        StructField("fare_amount", DoubleType(), True),
+        StructField("tip_amount", DoubleType(), True),
+        StructField("total_amount", DoubleType(), True),
+        StructField("RatecodeID", DoubleType(), True),
+        StructField("store_and_fwd_flag", StringType(), True),
+        StructField("extra", DoubleType(), True),
+        StructField("mta_tax", DoubleType(), True),
+        StructField("tolls_amount", DoubleType(), True),
+        StructField("improvement_surcharge", DoubleType(), True),
+        StructField("congestion_surcharge", DoubleType(), True),
+    ])
+
+    df = spark.createDataFrame([row], schema=schema)
+
     # add_derived_columns will handle None gracefully
     df = add_derived_columns(df)
+
     clean, rejected = apply_business_rules(df)
+
     assert rejected.count() == 1
     assert rejected.first()["rejection_reason"] == "NULL_PICKUP_DATETIME"
 

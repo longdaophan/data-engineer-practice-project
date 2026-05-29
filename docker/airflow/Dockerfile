@@ -23,7 +23,7 @@ ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
 # ── Python deps (installed as airflow user to respect Airflow constraints) ────
 USER airflow
 
-COPY requirements.txt /tmp/requirements.txt
+COPY requirements/airflow.txt /tmp/requirements.txt
 RUN pip install --no-cache-dir -r /tmp/requirements.txt
 
 # ── Project source — baked in, no runtime volume mount ───────────────────────
