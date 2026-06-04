@@ -18,33 +18,68 @@ st.title("🔍 Pipeline Observability")
 engine = get_engine()
 
 
+# @st.cache_data(ttl=10)
+# def load_pipeline_runs() -> pd.DataFrame:
+#     with engine.connect() as conn:
+#         return pd.read_sql("SELECT * FROM pipeline_runs ORDER BY started_at DESC LIMIT 50", conn)
+
+
+# @st.cache_data(ttl=10)
+# def load_job_metrics() -> pd.DataFrame:
+#     with engine.connect() as conn:
+#         return pd.read_sql("""
+#             SELECT jm.*, pr.partition
+#             FROM job_metrics jm
+#             JOIN pipeline_runs pr ON jm.run_id = pr.id
+#             ORDER BY jm.started_at DESC LIMIT 200
+#         """, conn)
+
+
+# @st.cache_data(ttl=10)
+# def load_dq_results() -> pd.DataFrame:
+#     with engine.connect() as conn:
+#         return pd.read_sql("""
+#             SELECT dq.*, pr.partition
+#             FROM dq_results dq
+#             JOIN pipeline_runs pr ON dq.run_id = pr.id
+#             ORDER BY dq.checked_at DESC LIMIT 100
+#         """, conn)
+
+def query_df(sql: str) -> pd.DataFrame:
+    with engine.connect() as conn:
+        result = conn.execute(text(sql))
+        return pd.DataFrame(result.fetchall(), columns=result.keys())
+    
 @st.cache_data(ttl=10)
 def load_pipeline_runs() -> pd.DataFrame:
-    with engine.connect() as conn:
-        return pd.read_sql("SELECT * FROM pipeline_runs ORDER BY started_at DESC LIMIT 50", conn)
+    return query_df("""
+        SELECT *
+        FROM pipeline_runs
+        ORDER BY started_at DESC
+        LIMIT 50
+    """)
 
 
 @st.cache_data(ttl=10)
 def load_job_metrics() -> pd.DataFrame:
-    with engine.connect() as conn:
-        return pd.read_sql("""
-            SELECT jm.*, pr.partition
-            FROM job_metrics jm
-            JOIN pipeline_runs pr ON jm.run_id = pr.id
-            ORDER BY jm.started_at DESC LIMIT 200
-        """, conn)
+    return query_df("""
+        SELECT jm.*, pr.partition
+        FROM job_metrics jm
+        JOIN pipeline_runs pr ON jm.run_id = pr.id
+        ORDER BY jm.started_at DESC
+        LIMIT 200
+    """)
 
 
 @st.cache_data(ttl=10)
 def load_dq_results() -> pd.DataFrame:
-    with engine.connect() as conn:
-        return pd.read_sql("""
-            SELECT dq.*, pr.partition
-            FROM dq_results dq
-            JOIN pipeline_runs pr ON dq.run_id = pr.id
-            ORDER BY dq.checked_at DESC LIMIT 100
-        """, conn)
-
+    return query_df("""
+        SELECT dq.*, pr.partition
+        FROM dq_results dq
+        JOIN pipeline_runs pr ON dq.run_id = pr.id
+        ORDER BY dq.checked_at DESC
+        LIMIT 100
+    """)
 
 runs_df = load_pipeline_runs()
 metrics_df = load_job_metrics()
@@ -54,8 +89,12 @@ dq_df = load_dq_results()
 col1, col2, col3, col4 = st.columns(4)
 
 last_success = runs_df[runs_df["status"] == "SUCCESS"]
+
 avg_duration = metrics_df["duration_s"].mean() if not metrics_df.empty else 0
-last_freshness = metrics_df["data_freshness_hours"].dropna().iloc[0] if not metrics_df.empty else None
+
+freshness = metrics_df["data_freshness_hours"].dropna()
+last_freshness = freshness.iloc[0] if not freshness.empty else None
+
 avg_dq = dq_df["dq_score"].mean() if not dq_df.empty else 0
 
 with col1:

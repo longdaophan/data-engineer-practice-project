@@ -19,9 +19,9 @@ REQUIRED_COLUMNS: dict[str, str] = {
     "VendorID": "int",
     "tpep_pickup_datetime": "timestamp",
     "tpep_dropoff_datetime": "timestamp",
-    "passenger_count": "float",       # nullable in source
+    "passenger_count": "int",       # nullable in source
     "trip_distance": "float",
-    "RatecodeID": "float",
+    "RatecodeID": "int",
     "store_and_fwd_flag": "object",
     "PULocationID": "int",
     "DOLocationID": "int",

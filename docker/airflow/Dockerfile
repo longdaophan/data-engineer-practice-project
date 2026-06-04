@@ -32,6 +32,7 @@ RUN pip install --no-cache-dir -r /tmp/requirements.txt
 COPY --chown=airflow:root dags/    /opt/airflow/dags/
 COPY --chown=airflow:root src/     /opt/airflow/src/
 COPY --chown=airflow:root config/  /opt/airflow/config/
+COPY --chown=airflow:root scripts/  /opt/airflow/scripts/
 
 # PYTHONPATH lets DAG task callables resolve `from src.xxx import yyy`
 ENV PYTHONPATH=/opt/airflow

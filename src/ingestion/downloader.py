@@ -130,7 +130,7 @@ def download_partition(year: int, month: int, run_id: Optional[int] = None) -> O
                 return bronze_key
 
             # ── Schema validation ─────────────────────────────────────────
-            validation = validate_parquet_schema(local_path, year=year)
+            validation = validate_parquet_schema(local_path)
             tracker.set_records_in(validation.row_count)
             if not validation.is_valid:
                 quarantine_file(

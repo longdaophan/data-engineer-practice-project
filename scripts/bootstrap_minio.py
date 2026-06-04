@@ -36,7 +36,7 @@ def main():
     key = download_taxi_zones(force=False)
     print(f"   ✅ s3://bronze/{key}")
     
-    logger.info("bootstrap_complete", message="All buckets created, DB tables initialised")
+    logger.info("bootstrap_complete", notice="All buckets created, DB tables initialised")
     print("\n✅ Bootstrap complete:")
     for b in buckets:
         print(f"   s3://{b}/  ← ready")

@@ -44,5 +44,20 @@ ENV SPARK_MASTER_WEBUI_PORT=8082
 ENV SPARK_WORKER_WEBUI_PORT=8083
 
 # Tạo user non-root giống convention của apache/spark
-RUN useradd -u 185 -m spark
-USER 185
+RUN useradd -u 185 -m spark && \
+    mkdir -p /opt/spark-${SPARK_VERSION}-bin-hadoop3/work && \
+    mkdir -p /opt/spark-${SPARK_VERSION}-bin-hadoop3/logs && \
+    chown -R spark:spark /opt/spark-${SPARK_VERSION}-bin-hadoop3 && \
+    chown -h spark:spark /opt/spark && \                    
+    chown -R spark:spark /app && \
+    chmod -R 775 /opt/spark-${SPARK_VERSION}-bin-hadoop3/work && \
+    chmod -R 775 /opt/spark-${SPARK_VERSION}-bin-hadoop3/logs
+
+# ép Spark dùng folder này (tránh auto-create root)
+ENV SPARK_WORKER_DIR=/opt/spark/work
+ENV SPARK_LOG_DIR=/opt/spark/logs
+
+# ─────────────────────────────────────────────
+# 7. Switch user
+# ─────────────────────────────────────────────
+USER spark

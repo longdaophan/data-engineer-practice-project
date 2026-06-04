@@ -41,7 +41,7 @@ def task_ingest_bronze(logical_date: str, **kwargs) -> dict:
     run = create_pipeline_run(dag_id="nyc_taxi_pipeline", partition=f"{dt.year}-{dt.month:02d}")
     kwargs["ti"].xcom_push(key="run_id", value=run.id)
 
-    key = download_partition(dt.year, dt.month)
+    key = download_partition(dt.year, dt.month, run.id)
     return {"bronze_key": key, "run_id": run.id}
 
 

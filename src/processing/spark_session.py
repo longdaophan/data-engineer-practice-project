@@ -52,14 +52,14 @@ def get_spark(app_name: str = "nexlab-pipeline") -> SparkSession:
         .config("spark.hadoop.fs.s3a.connection.ssl.enabled", "false")
         # ── Performance tuning (local mode) ───────────────────────────────────
         .config("spark.sql.shuffle.partitions", str(settings.spark_shuffle_partitions))
-        .config("spark.driver.memory", "2g")
-        .config("spark.executor.memory", "2g")
+        .config("spark.driver.memory", "1g")
+        .config("spark.executor.memory", "1g")
         # ── Misc ──────────────────────────────────────────────────────────────
         .config("spark.sql.session.timeZone", "UTC")
         .master(settings.spark_master_url)
         .getOrCreate()
     )
 
-    spark.sparkContext.setLogLevel("WARN")
+    spark.sparkContext.setLogLevel("INFO")
     logger.info("spark_session_created", app_name=app_name, master=settings.spark_master_url)
     return spark
